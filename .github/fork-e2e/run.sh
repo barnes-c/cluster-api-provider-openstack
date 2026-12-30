@@ -48,12 +48,8 @@ YAML
 }
 
 # create_server NAME FLAVOR_ID [RESERVATION_ID]
-# Selects the network by ID, or by the NETWORK_FILTER name if that is set.
 create_server() {
-  local name=$1 flavor=$2 reservation=${3:-} hints="" network_param="id: ${network}"
-  if [[ -n "${NETWORK_FILTER:-}" ]]; then
-    network_param="filter: {name: ${NETWORK_FILTER}}"
-  fi
+  local name=$1 flavor=$2 reservation=${3:-} hints=""
   if [[ -n "$reservation" ]]; then
     hints="
   schedulerHintAdditionalProperties:
@@ -78,7 +74,8 @@ spec:
   sshKeyName: ""
   ports:
   - network:
-      ${network_param}${hints}
+      filter:
+        name: fork-e2e${hints}
 YAML
 }
 
@@ -130,18 +127,10 @@ create_image "$(grep -m1 '^cirros.*disk$' <<<"$images")"
 kubectl wait images.openstack.k-orc.cloud/cirros --for=condition=Available --timeout=5m
 flavor=$(openstack flavor show m1.tiny -f value -c id)
 
-step "Networks as seen by the admin and by the unprivileged user"
-openstack network list --long
-openstack --os-cloud devstack network list --long
-network=$(openstack --os-cloud devstack network list --name private -f value -c ID)
-
-step "Probe: does CAPO find the network by name?"
-NETWORK_FILTER=private create_server probe "$flavor"
-sleep 20
-kubectl get openstackserver/probe -o jsonpath='{.status.conditions[?(@.type=="InstanceReady")]}{"\n"}'
-logs=$(kubectl logs -n capo-system deployment/capo-controller-manager --tail=-1)
-grep -m5 -A25 'v2.0/networks' <<<"$logs" || echo "no network request in the CAPO log"
-kubectl delete openstackserver/probe --timeout=5m
+# The "private" network of this DevStack belongs to the admin project, so the unprivileged user cannot see it.
+step "Create a network in the unprivileged project"
+openstack --os-cloud devstack network create fork-e2e
+openstack --os-cloud devstack subnet create --network fork-e2e --subnet-range 192.168.100.0/24 fork-e2e
 
 step "A normal server starts and is deleted"
 create_server normal "$flavor"
