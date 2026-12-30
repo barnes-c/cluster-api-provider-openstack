@@ -64,7 +64,8 @@ jobs:
         ./clusterctl init --core "cluster-api:${capi_version}" --bootstrap - --control-plane - --wait-providers
 
         kubectl apply --server-side -f "https://github.com/k-orc/openstack-resource-controller/releases/download/${ORC_VERSION}/install.yaml"
-        kubectl kustomize config/default | sed 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' > capo.yaml
+        # --v=5 logs every OpenStack request
+        kubectl kustomize config/default | sed -e 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' -e 's/--v=2/--v=5/' > capo.yaml
         ./clusterctl generate yaml --from capo.yaml | kubectl apply --server-side -f -
 
         kubectl wait deployment --all -n orc-system --for=condition=Available --timeout=5m

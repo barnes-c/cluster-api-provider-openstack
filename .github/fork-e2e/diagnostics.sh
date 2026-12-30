@@ -24,12 +24,13 @@ export PATH=/opt/stack/data/venv/bin:$PATH
 free -m
 kubectl get pods -A
 kubectl get openstackservers,images.openstack.k-orc.cloud,leases.openstack.k-orc.cloud -o yaml
-kubectl logs -n capo-system deployment/capo-controller-manager --tail=150
+kubectl logs -n capo-system deployment/capo-controller-manager --tail=300
 kubectl logs -n orc-system deployment/orc-controller-manager --tail=100
 openstack server list --all-projects --long
+openstack network list --long
 openstack aggregate list --long
 openstack reservation host list
-sudo grep -A3 '^\[filter_scheduler\]' /etc/nova/nova.conf
-sudo journalctl -u 'devstack@n-sch.service' --no-pager -n 150
-sudo journalctl -u 'devstack@blazar-m.service' --no-pager -n 150
+sudo grep -A10 '^\[filter_scheduler\]' /etc/nova/nova.conf
+sudo journalctl -u 'devstack@n-sch.service' --no-pager | grep -v log_opt_values | tail -n 150
+sudo journalctl -u 'devstack@blazar-m.service' --no-pager | grep -v log_opt_values | tail -n 150
 exit 0
