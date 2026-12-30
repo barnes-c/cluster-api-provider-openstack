@@ -47,6 +47,14 @@ func (src *OpenStackCluster) ConvertTo(dstRaw ctrlconversion.Hub) error {
 	for i := range dst.Status.Conditions {
 		dst.Status.Conditions[i].ObservedGeneration = src.Generation
 	}
+
+	// Restore hub-only fields stashed on the spoke by ConvertFrom. The
+	// annotation can also hold data of an older API version, which may not
+	// match the hub types and has nothing to restore.
+	restored := &infrav1.OpenStackCluster{}
+	if ok, err := utilconversion.UnmarshalData(src, restored); err == nil && ok && restored.Spec.Bastion != nil && dst.Spec.Bastion != nil {
+		restoreMachineSpecLeaseRef(restored.Spec.Bastion.Spec, dst.Spec.Bastion.Spec)
+	}
 	return marshalSpokeData(src, dst)
 }
 
@@ -65,10 +73,18 @@ func (dst *OpenStackCluster) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	// and never anything the hub is authoritative for, such as status.
 	restored := &OpenStackCluster{}
 	ok, err := utilconversion.UnmarshalData(src, restored)
-	if err != nil || !ok {
+	if err != nil {
 		return err
 	}
-	restoreOpenStackClusterSpec(&restored.Spec, &dst.Spec)
+	if ok {
+		restoreOpenStackClusterSpec(&restored.Spec, &dst.Spec)
+	}
+
+	// Stash the hub object on the spoke so the hub-only leaseRef survives
+	// the round trip.
+	if src.Spec.Bastion != nil && src.Spec.Bastion.Spec != nil && src.Spec.Bastion.Spec.LeaseRef != nil {
+		return utilconversion.MarshalData(src, dst)
+	}
 	return nil
 }
 
@@ -80,6 +96,13 @@ func (src *OpenStackMachine) ConvertTo(dstRaw ctrlconversion.Hub) error {
 	}
 	for i := range dst.Status.Conditions {
 		dst.Status.Conditions[i].ObservedGeneration = src.Generation
+	}
+
+	// Restore hub-only fields stashed on the spoke by ConvertFrom. See
+	// OpenStackCluster.ConvertTo for why errors are ignored.
+	restored := &infrav1.OpenStackMachine{}
+	if ok, err := utilconversion.UnmarshalData(src, restored); err == nil && ok {
+		restoreMachineSpecLeaseRef(&restored.Spec, &dst.Spec)
 	}
 	return marshalSpokeData(src, dst)
 }
@@ -97,10 +120,18 @@ func (dst *OpenStackMachine) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	// OpenStackCluster.ConvertFrom for why this is limited to specific fields.
 	restored := &OpenStackMachine{}
 	ok, err := utilconversion.UnmarshalData(src, restored)
-	if err != nil || !ok {
+	if err != nil {
 		return err
 	}
-	restoreMachineSpecFlavor(&restored.Spec, &dst.Spec)
+	if ok {
+		restoreMachineSpecFlavor(&restored.Spec, &dst.Spec)
+	}
+
+	// Stash the hub object on the spoke so the hub-only leaseRef survives
+	// the round trip.
+	if src.Spec.LeaseRef != nil {
+		return utilconversion.MarshalData(src, dst)
+	}
 	return nil
 }
 
@@ -111,9 +142,9 @@ func (src *OpenStackClusterTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error 
 		return err
 	}
 
-	// Restore hub-only fields (spec.template.metadata) stashed on the
-	// spoke by ConvertFrom. UnmarshalData also deletes the annotation,
-	// so it can't leak into the stash below.
+	// Restore hub-only fields (spec.template.metadata and the bastion's
+	// leaseRef) stashed on the spoke by ConvertFrom. UnmarshalData also
+	// deletes the annotation, so it can't leak into the stash below.
 	restored := &infrav1.OpenStackClusterTemplate{}
 	ok, err := utilconversion.UnmarshalData(src, restored)
 	if err != nil {
@@ -121,6 +152,10 @@ func (src *OpenStackClusterTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error 
 	}
 	if ok {
 		dst.Spec.Template.ObjectMeta = restored.Spec.Template.ObjectMeta
+
+		if restored.Spec.Template.Spec.Bastion != nil && dst.Spec.Template.Spec.Bastion != nil {
+			restoreMachineSpecLeaseRef(restored.Spec.Template.Spec.Bastion.Spec, dst.Spec.Template.Spec.Bastion.Spec)
+		}
 	}
 
 	// Stash the v1beta1 object on the hub to preserve spoke-only fields
@@ -159,6 +194,13 @@ func (src *OpenStackMachineTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error 
 	if err := Convert_v1beta1_OpenStackMachineTemplate_To_v1beta2_OpenStackMachineTemplate(src, dst, nil); err != nil {
 		return err
 	}
+
+	// Restore hub-only fields stashed on the spoke by ConvertFrom. See
+	// OpenStackCluster.ConvertTo for why errors are ignored.
+	restored := &infrav1.OpenStackMachineTemplate{}
+	if ok, err := utilconversion.UnmarshalData(src, restored); err == nil && ok {
+		restoreMachineSpecLeaseRef(&restored.Spec.Template.Spec, &dst.Spec.Template.Spec)
+	}
 	return marshalSpokeData(src, dst)
 }
 
@@ -175,10 +217,18 @@ func (dst *OpenStackMachineTemplate) ConvertFrom(srcRaw ctrlconversion.Hub) erro
 	// OpenStackCluster.ConvertFrom for why this is limited to specific fields.
 	restored := &OpenStackMachineTemplate{}
 	ok, err := utilconversion.UnmarshalData(src, restored)
-	if err != nil || !ok {
+	if err != nil {
 		return err
 	}
-	restoreMachineSpecFlavor(&restored.Spec.Template.Spec, &dst.Spec.Template.Spec)
+	if ok {
+		restoreMachineSpecFlavor(&restored.Spec.Template.Spec, &dst.Spec.Template.Spec)
+	}
+
+	// Stash the hub object on the spoke so the hub-only leaseRef survives
+	// the round trip.
+	if src.Spec.Template.Spec.LeaseRef != nil {
+		return utilconversion.MarshalData(src, dst)
+	}
 	return nil
 }
 
@@ -204,6 +254,15 @@ func marshalSpokeData(src, dst metav1.Object) error {
 	annotations[utilconversion.DataAnnotation] = string(data)
 	dst.SetAnnotations(annotations)
 	return nil
+}
+
+// restoreMachineSpecLeaseRef restores the leaseRef, which does not exist in
+// v1beta1.
+func restoreMachineSpecLeaseRef(previous, dst *infrav1.OpenStackMachineSpec) {
+	if previous == nil || dst == nil {
+		return
+	}
+	dst.LeaseRef = previous.LeaseRef
 }
 
 // restoreOpenStackClusterSpec restores the spoke-only fields of an
@@ -436,7 +495,8 @@ func Convert_v1beta1_OpenStackMachineSpec_To_v1beta2_OpenStackMachineSpec(
 }
 
 // Convert_v1beta2_OpenStackMachineSpec_To_v1beta1_OpenStackMachineSpec
-// handles manual conversion for FlavorParam -> Flavor/FlavorID.
+// handles manual conversion for FlavorParam -> Flavor/FlavorID. LeaseRef does
+// not exist in v1beta1 and is preserved in the conversion data annotation.
 func Convert_v1beta2_OpenStackMachineSpec_To_v1beta1_OpenStackMachineSpec(
 	in *infrav1.OpenStackMachineSpec,
 	out *OpenStackMachineSpec,

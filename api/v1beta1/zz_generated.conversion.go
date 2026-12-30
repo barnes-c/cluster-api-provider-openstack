@@ -2079,6 +2079,7 @@ func autoConvert_v1beta2_OpenStackMachineSpec_To_v1beta1_OpenStackMachineSpec(in
 		out.AdditionalBlockDevices = nil
 	}
 	out.ServerGroup = (*ServerGroupParam)(unsafe.Pointer(in.ServerGroup))
+	// WARNING: in.LeaseRef requires manual conversion: does not exist in peer-type
 	out.IdentityRef = (*OpenStackIdentityReference)(unsafe.Pointer(in.IdentityRef))
 	out.FloatingIPPoolRef = (*corev1.TypedLocalObjectReference)(unsafe.Pointer(in.FloatingIPPoolRef))
 	if in.SchedulerHintAdditionalProperties != nil {

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/go-logr/logr/testr"
@@ -45,6 +46,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+
+	orcv1alpha1 "github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1"
 
 	infrav1alpha1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1alpha1"
 	infrav1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2"
@@ -1471,6 +1474,118 @@ func TestOpenStackServerReconcileInstanceStateError(t *testing.T) {
 			g.Expect(condition.Status).To(Equal(metav1.ConditionFalse))
 			g.Expect(condition.Reason).To(Equal(infrav1.InstanceStateErrorReason))
 			g.Expect(condition.Message).To(Equal(tt.wantMessage))
+		})
+	}
+}
+
+func TestOpenStackServerReconcileLease(t *testing.T) {
+	const leaseName = "test-lease"
+
+	tests := []struct {
+		name        string
+		leaseEnd    time.Duration
+		server      *servers.Server
+		wantState   infrav1.InstanceState
+		wantReady   bool
+		wantReason  string
+		wantRequeue bool
+	}{
+		{
+			name:        "Running server is reconciled again at the end of the Lease",
+			leaseEnd:    time.Hour,
+			server:      &servers.Server{ID: instanceUUID, Name: openStackServerName, Status: string(infrav1.InstanceStateActive)},
+			wantState:   infrav1.InstanceStateActive,
+			wantReady:   true,
+			wantReason:  infrav1.ReadyConditionReason,
+			wantRequeue: true,
+		},
+		{
+			name:        "Server which Blazar has not deleted yet is reconciled again",
+			leaseEnd:    -time.Second,
+			server:      &servers.Server{ID: instanceUUID, Name: openStackServerName, Status: string(infrav1.InstanceStateActive)},
+			wantState:   infrav1.InstanceStateActive,
+			wantReady:   true,
+			wantReason:  infrav1.ReadyConditionReason,
+			wantRequeue: true,
+		},
+		{
+			name:       "Server deleted at the end of the Lease",
+			leaseEnd:   -time.Minute,
+			wantState:  infrav1.InstanceStateDeleted,
+			wantReason: infrav1.LeaseEndedReason,
+		},
+		{
+			name:       "Server in state DELETED at the end of the Lease",
+			leaseEnd:   -time.Minute,
+			server:     &servers.Server{ID: instanceUUID, Name: openStackServerName, Status: string(infrav1.InstanceStateDeleted)},
+			wantState:  infrav1.InstanceStateDeleted,
+			wantReason: infrav1.LeaseEndedReason,
+		},
+		{
+			name:       "Server deleted before the end of the Lease",
+			leaseEnd:   time.Hour,
+			wantState:  infrav1.InstanceStateActive,
+			wantReady:  true,
+			wantReason: infrav1.InstanceNotFoundReason,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			mockScopeFactory := scope.NewMockScopeFactory(gomock.NewController(t), "")
+			recorders := &recorders{
+				mockScopeFactory.ComputeClient.EXPECT(), mockScopeFactory.ImageClient.EXPECT(),
+				mockScopeFactory.NetworkClient.EXPECT(), mockScopeFactory.VolumeClient.EXPECT(),
+			}
+			listDefaultPortsWithID(recorders)
+			if tt.server != nil {
+				recorders.compute.GetServer(instanceUUID).Return(tt.server, nil)
+			} else {
+				recorders.compute.GetServer(instanceUUID).Return(nil, gophercloud.ErrUnexpectedResponseCode{Actual: 404})
+			}
+
+			scheme := runtime.NewScheme()
+			g.Expect(orcv1alpha1.AddToScheme(scheme)).To(Succeed())
+			reconciler := OpenStackServerReconciler{
+				Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(&orcv1alpha1.Lease{
+					ObjectMeta: metav1.ObjectMeta{Name: leaseName},
+					Status: orcv1alpha1.LeaseStatus{Resource: &orcv1alpha1.LeaseResourceStatus{
+						Status:  "ACTIVE",
+						EndDate: ptr.To(metav1.NewTime(time.Now().Add(tt.leaseEnd))),
+					}},
+				}).Build(),
+			}
+			server := &infrav1alpha1.OpenStackServer{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:       openStackServerName,
+					Finalizers: []string{infrav1alpha1.OpenStackServerFinalizer},
+				},
+				Spec: infrav1alpha1.OpenStackServerSpec{
+					Flavor:   ptr.To(defaultFlavor),
+					Image:    defaultImage,
+					LeaseRef: &infrav1.ResourceReference{Name: leaseName},
+					Ports:    defaultPortOpts,
+				},
+				Status: infrav1alpha1.OpenStackServerStatus{
+					Ready:         true,
+					InstanceID:    ptr.To(instanceUUID),
+					InstanceState: ptr.To(infrav1.InstanceStateActive),
+					Resolved:      &infrav1alpha1.ResolvedServerSpec{ImageID: imageUUID, FlavorID: flavorUUID, Ports: defaultResolvedPorts},
+					Resources:     &infrav1alpha1.ServerResources{Ports: defaultPortsStatus},
+				},
+			}
+
+			result, err := reconciler.reconcileNormal(context.TODO(), scope.NewWithLogger(mockScopeFactory, testr.New(t)), server)
+
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(server.Status.InstanceState).To(HaveValue(Equal(tt.wantState)))
+			g.Expect(server.Status.Ready).To(Equal(tt.wantReady))
+			g.Expect(conditions.Get(server, infrav1.InstanceReadyCondition).Reason).To(Equal(tt.wantReason))
+			if tt.wantRequeue {
+				g.Expect(result.RequeueAfter).To(BeNumerically("~", max(tt.leaseEnd, 0)+waitForLeaseEndToReconcile, 5*time.Second))
+			} else {
+				g.Expect(result.RequeueAfter).To(BeZero())
+			}
 		})
 	}
 }

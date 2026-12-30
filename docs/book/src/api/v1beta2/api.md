@@ -693,6 +693,21 @@ ServerGroupParam
 </tr>
 <tr>
 <td>
+<code>leaseRef</code><br/>
+<em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.ResourceReference">
+ResourceReference
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>leaseRef is a reference to an ORC Lease in the same namespace. The machine is created once the
+Lease has started, in the reservation of the Lease which matches the machine&rsquo;s flavor.</p>
+</td>
+</tr>
+<tr>
+<td>
 <code>identityRef</code><br/>
 <em>
 <a href="#infrastructure.cluster.x-k8s.io/v1beta2.OpenStackIdentityReference">
@@ -3848,6 +3863,21 @@ ServerGroupParam
 </tr>
 <tr>
 <td>
+<code>leaseRef</code><br/>
+<em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.ResourceReference">
+ResourceReference
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>leaseRef is a reference to an ORC Lease in the same namespace. The machine is created once the
+Lease has started, in the reservation of the Lease which matches the machine&rsquo;s flavor.</p>
+</td>
+</tr>
+<tr>
+<td>
 <code>identityRef</code><br/>
 <em>
 <a href="#infrastructure.cluster.x-k8s.io/v1beta2.OpenStackIdentityReference">
@@ -4217,6 +4247,21 @@ ServerGroupParam
 <td>
 <em>(Optional)</em>
 <p>serverGroup is the server group to assign the machine to.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>leaseRef</code><br/>
+<em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.ResourceReference">
+ResourceReference
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>leaseRef is a reference to an ORC Lease in the same namespace. The machine is created once the
+Lease has started, in the reservation of the Lease which matches the machine&rsquo;s flavor.</p>
 </td>
 </tr>
 <tr>
@@ -4915,7 +4960,8 @@ depends on the specific OpenStack implementation.</p>
 </h3>
 <p>
 (<em>Appears on:</em>
-<a href="#infrastructure.cluster.x-k8s.io/v1beta2.ImageParam">ImageParam</a>)
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.ImageParam">ImageParam</a>, 
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.OpenStackMachineSpec">OpenStackMachineSpec</a>)
 </p>
 <p>
 </p>

@@ -34,6 +34,10 @@ type ResolvedServerSpec struct {
 	// +optional
 	FlavorID string `json:"flavorID,omitempty"`
 
+	// HostReservationID is the ID of the Blazar host reservation to create the server in.
+	// +optional
+	HostReservationID string `json:"hostReservationID,omitempty"`
+
 	// Ports is the fully resolved list of ports to create for the server.
 	// +optional
 	Ports []infrav1.ResolvedPortSpec `json:"ports,omitempty"`

@@ -38,7 +38,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	orcv1alpha1 "github.com/k-orc/openstack-resource-controller/v2/api/v1alpha1"
+	orcv1alpha1 "github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1"
 
 	infrav1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/clients"
@@ -450,6 +450,20 @@ func TestService_ReconcileInstance(t *testing.T) {
 			getInstanceSpec: getDefaultInstanceSpec,
 			expect: func(g Gomega, r *recorders, factory *scope.MockScopeFactory) {
 				expectCreateServer(g, r.compute, withSSHKey(getDefaultServerCreateOpts()), getDefaultSchedulerHintOpts(), factory.ComputeClient, false)
+			},
+			wantErr: false,
+		},
+		{
+			name: "Host reservation",
+			getInstanceSpec: func() *InstanceSpec {
+				s := getDefaultInstanceSpec()
+				s.HostReservationID = "test-reservation"
+				return s
+			},
+			expect: func(g Gomega, r *recorders, factory *scope.MockScopeFactory) {
+				schedulerHintOpts := getDefaultSchedulerHintOpts()
+				schedulerHintOpts.AdditionalProperties = map[string]any{"reservation": "test-reservation"}
+				expectCreateServer(g, r.compute, withSSHKey(getDefaultServerCreateOpts()), schedulerHintOpts, factory.ComputeClient, false)
 			},
 			wantErr: false,
 		},

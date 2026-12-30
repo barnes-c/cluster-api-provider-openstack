@@ -21,6 +21,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
@@ -49,11 +50,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	orcv1alpha1 "github.com/k-orc/openstack-resource-controller/v2/api/v1alpha1"
-	orcpredicates "github.com/k-orc/openstack-resource-controller/v2/pkg/predicates"
+	orcv1alpha1 "github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1"
+	orcpredicates "github.com/k-orc/openstack-resource-controller/v3/pkg/predicates"
 
 	infrav1alpha1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1alpha1"
 	infrav1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2"
+	"sigs.k8s.io/cluster-api-provider-openstack/feature"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/cloud/services/compute"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/cloud/services/networking"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/scope"
@@ -82,7 +84,7 @@ type OpenStackServerReconciler struct {
 // +kubebuilder:rbac:groups=cluster.x-k8s.io,resources=clusters;clusters/status,verbs=get;list;watch
 // +kubebuilder:rbac:groups=ipam.cluster.x-k8s.io,resources=ipaddressclaims;ipaddressclaims/status,verbs=get;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=ipam.cluster.x-k8s.io,resources=ipaddresses;ipaddresses/status,verbs=get;list;watch
-// +kubebuilder:rbac:groups=openstack.k-orc.cloud,resources=images,verbs=get;list;watch
+// +kubebuilder:rbac:groups=openstack.k-orc.cloud,resources=images;leases,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
 // +kubebuilder:rbac:groups=infrastructure.cluster.x-k8s.io,resources=openstackclusteridentities,verbs=get;list;watch
 
@@ -198,7 +200,10 @@ func patchServer(ctx context.Context, patchHelper *patch.Helper, openStackServer
 }
 
 func (r *OpenStackServerReconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, options controller.Options) error {
-	const imageRefPath = "spec.image.imageRef.name"
+	const (
+		imageRefPath = "spec.image.imageRef.name"
+		leaseRefPath = "spec.leaseRef.name"
+	)
 
 	log := ctrl.LoggerFrom(ctx)
 
@@ -216,30 +221,11 @@ func (r *OpenStackServerReconciler) SetupWithManager(ctx context.Context, mgr ct
 		return fmt.Errorf("adding servers by image index: %w", err)
 	}
 
-	return ctrl.NewControllerManagedBy(mgr).
+	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
 		WithOptions(options).
 		For(&infrav1alpha1.OpenStackServer{}).
 		Watches(&orcv1alpha1.Image{},
-			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
-				log = log.WithValues("watch", "Image")
-
-				k8sClient := mgr.GetClient()
-				serverList := &infrav1alpha1.OpenStackServerList{}
-				if err := k8sClient.List(ctx, serverList, client.InNamespace(obj.GetNamespace()), client.MatchingFields{imageRefPath: obj.GetName()}); err != nil {
-					log.Error(err, "listing OpenStackServers")
-					return nil
-				}
-
-				requests := make([]reconcile.Request, len(serverList.Items))
-				for i := range serverList.Items {
-					server := &serverList.Items[i]
-					request := &requests[i]
-
-					request.Name = server.Name
-					request.Namespace = server.Namespace
-				}
-				return requests
-			}),
+			handler.EnqueueRequestsFromMapFunc(requeueServersByIndex(mgr.GetClient(), log.WithValues("watch", "Image"), imageRefPath)),
 			builder.WithPredicates(orcpredicates.NewBecameAvailable(mgr.GetLogger(), &orcv1alpha1.Image{})),
 		).
 		Watches(
@@ -250,8 +236,51 @@ func (r *OpenStackServerReconciler) SetupWithManager(ctx context.Context, mgr ct
 		Watches(
 			&ipamv1.IPAddressClaim{},
 			handler.EnqueueRequestForOwner(mgr.GetScheme(), mgr.GetRESTMapper(), &infrav1alpha1.OpenStackServer{}),
+		)
+
+	if !feature.Gates.Enabled(feature.BlazarLease) {
+		return controllerBuilder.Complete(r)
+	}
+
+	// Index servers by referenced lease
+	if err := mgr.GetFieldIndexer().IndexField(ctx, &infrav1alpha1.OpenStackServer{}, leaseRefPath, func(obj client.Object) []string {
+		server, ok := obj.(*infrav1alpha1.OpenStackServer)
+		if !ok || server.Spec.LeaseRef == nil {
+			return nil
+		}
+		return []string{server.Spec.LeaseRef.Name}
+	}); err != nil {
+		return fmt.Errorf("adding servers by lease index: %w", err)
+	}
+
+	return controllerBuilder.
+		Watches(&orcv1alpha1.Lease{},
+			handler.EnqueueRequestsFromMapFunc(requeueServersByIndex(mgr.GetClient(), log.WithValues("watch", "Lease"), leaseRefPath)),
+			builder.WithPredicates(orcpredicates.NewBecameAvailable(mgr.GetLogger(), &orcv1alpha1.Lease{})),
 		).
 		Complete(r)
+}
+
+// requeueServersByIndex returns a handler.MapFunc which reconciles the
+// OpenStackServers referencing an object, found by the given field index.
+func requeueServersByIndex(k8sClient client.Client, log logr.Logger, indexPath string) handler.MapFunc {
+	return func(ctx context.Context, obj client.Object) []reconcile.Request {
+		serverList := &infrav1alpha1.OpenStackServerList{}
+		if err := k8sClient.List(ctx, serverList, client.InNamespace(obj.GetNamespace()), client.MatchingFields{indexPath: obj.GetName()}); err != nil {
+			log.Error(err, "listing OpenStackServers")
+			return nil
+		}
+
+		requests := make([]reconcile.Request, len(serverList.Items))
+		for i := range serverList.Items {
+			server := &serverList.Items[i]
+			request := &requests[i]
+
+			request.Name = server.Name
+			request.Namespace = server.Namespace
+		}
+		return requests
+	}
 }
 
 func (r *OpenStackServerReconciler) reconcileDelete(scope *scope.WithLogger, openStackServer *infrav1alpha1.OpenStackServer) error {
@@ -395,9 +424,16 @@ func (r *OpenStackServerReconciler) reconcileNormal(ctx context.Context, scope *
 	portIDs := GetPortIDs(openStackServer.Status.Resources.Ports)
 
 	instanceStatus, err := r.getOrCreateServer(ctx, scope.Logger(), openStackServer, computeService, portIDs)
-	if err != nil || instanceStatus == nil {
+	if err != nil {
 		// Conditions set in getOrCreateInstance
 		return ctrl.Result{}, err
+	}
+	if instanceStatus == nil || instanceStatus.State() == infrav1.InstanceStateDeleted {
+		leaseEnded, err := r.reconcileLeaseEnd(ctx, openStackServer)
+		if err != nil || leaseEnded || instanceStatus == nil {
+			// Conditions set in getOrCreateInstance or reconcileLeaseEnd
+			return ctrl.Result{}, err
+		}
 	}
 
 	instanceNS, err := instanceStatus.NetworkStatus()
@@ -480,7 +516,42 @@ func (r *OpenStackServerReconciler) reconcileNormal(ctx context.Context, scope *
 	}
 
 	scope.Logger().Info("Reconciled Server create successfully")
-	return ctrl.Result{}, nil
+	return r.requeueAtLeaseEnd(ctx, openStackServer)
+}
+
+// reconcileLeaseEnd reports a server which was deleted because its Lease has
+// ended. It returns false if the server has no Lease, or the Lease has not ended.
+func (r *OpenStackServerReconciler) reconcileLeaseEnd(ctx context.Context, openStackServer *infrav1alpha1.OpenStackServer) (bool, error) {
+	if openStackServer.Spec.LeaseRef == nil {
+		return false, nil
+	}
+	lease, err := compute.GetLease(ctx, r.Client, openStackServer)
+	if err != nil || lease == nil || !compute.LeaseEnded(lease) {
+		return false, err
+	}
+
+	openStackServer.Status.InstanceState = ptr.To(infrav1.InstanceStateDeleted)
+	openStackServer.Status.Ready = false
+	conditions.Set(openStackServer, metav1.Condition{
+		Type:    infrav1.InstanceReadyCondition,
+		Status:  metav1.ConditionFalse,
+		Reason:  infrav1.LeaseEndedReason,
+		Message: compute.LeaseEndedMessage(lease),
+	})
+	return true, nil
+}
+
+// requeueAtLeaseEnd reconciles a running server again when its Lease has
+// ended, because Blazar then deletes the server.
+func (r *OpenStackServerReconciler) requeueAtLeaseEnd(ctx context.Context, openStackServer *infrav1alpha1.OpenStackServer) (ctrl.Result, error) {
+	if openStackServer.Spec.LeaseRef == nil {
+		return ctrl.Result{}, nil
+	}
+	lease, err := compute.GetLease(ctx, r.Client, openStackServer)
+	if err != nil || lease == nil || lease.Status.Resource == nil || lease.Status.Resource.EndDate == nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{RequeueAfter: max(time.Until(lease.Status.Resource.EndDate.Time), 0) + waitForLeaseEndToReconcile}, nil
 }
 
 // adoptServerResources adopts the OpenStack resources for the server.
@@ -620,6 +691,7 @@ func (r *OpenStackServerReconciler) serverToInstanceSpec(ctx context.Context, op
 		RootVolume:                    openStackServer.Spec.RootVolume,
 		SSHKeyName:                    openStackServer.Spec.SSHKeyName,
 		ServerGroupID:                 resolved.ServerGroupID,
+		HostReservationID:             resolved.HostReservationID,
 		Tags:                          openStackServer.Spec.Tags,
 		Trunk:                         openStackServer.Spec.Trunk != nil && *openStackServer.Spec.Trunk,
 		SchedulerAdditionalProperties: openStackServer.Spec.SchedulerHintAdditionalProperties,

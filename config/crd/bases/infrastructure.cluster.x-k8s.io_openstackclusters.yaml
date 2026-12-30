@@ -3630,6 +3630,18 @@ spec:
                             - name
                             type: object
                         type: object
+                      leaseRef:
+                        description: |-
+                          leaseRef is a reference to an ORC Lease in the same namespace. The machine is created once the
+                          Lease has started, in the reservation of the Lease which matches the machine's flavor.
+                        properties:
+                          name:
+                            description: name is the name of the referenced resource
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        type: object
                       ports:
                         description: |-
                           ports to be attached to the server instance. They are created if a port with the given name does not already exist.

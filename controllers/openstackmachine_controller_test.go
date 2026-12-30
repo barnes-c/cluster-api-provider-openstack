@@ -1017,6 +1017,31 @@ func TestReconcileMachineState(t *testing.T) { //nolint:gocyclo,cyclop // this i
 			},
 		},
 		{
+			name:          "Instance state DELETED propagates the end of the lease from server condition",
+			instanceState: ptr.To(infrav1.InstanceStateDeleted),
+			serverConditions: []metav1.Condition{
+				{
+					Type:    infrav1.InstanceReadyCondition,
+					Status:  metav1.ConditionFalse,
+					Reason:  infrav1.LeaseEndedReason,
+					Message: "Lease test-lease has ended",
+				},
+			},
+			expectRequeue: true,
+			expectedInstanceReadyCondition: &metav1.Condition{
+				Type:    infrav1.InstanceReadyCondition,
+				Status:  metav1.ConditionFalse,
+				Reason:  infrav1.LeaseEndedReason,
+				Message: "Lease test-lease has ended",
+			},
+			expectedReadyCondition: &metav1.Condition{
+				Type:    clusterv1.ReadyCondition,
+				Status:  metav1.ConditionFalse,
+				Reason:  infrav1.LeaseEndedReason,
+				Message: "Lease test-lease has ended",
+			},
+		},
+		{
 			name:          "Instance state BUILD sets ReadyCondition to False",
 			instanceState: ptr.To(infrav1.InstanceStateBuild),
 			expectRequeue: true,

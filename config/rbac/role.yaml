@@ -130,6 +130,7 @@ rules:
   - openstack.k-orc.cloud
   resources:
   - images
+  - leases
   verbs:
   - get
   - list

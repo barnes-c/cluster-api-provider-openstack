@@ -42,6 +42,8 @@ const (
 	OpenStackErrorReason = "OpenStackError"
 	// DependencyFailedReason indicates that a dependent object failed.
 	DependencyFailedReason = "DependencyFailed"
+	// LeaseEndedReason used when the Lease of the instance has ended.
+	LeaseEndedReason = "LeaseEnded"
 
 	// ServerUnexpectedDeletedMessage is the message used when the server is unexpectedly deleted via an external agent.
 	ServerUnexpectedDeletedMessage = "The server was unexpectedly deleted"

@@ -33,6 +33,8 @@ type ResolvedServerSpecApplyConfiguration struct {
 	ImageID *string `json:"imageID,omitempty"`
 	// FlavorID is the ID of the flavor to use.
 	FlavorID *string `json:"flavorID,omitempty"`
+	// HostReservationID is the ID of the Blazar host reservation to create the server in.
+	HostReservationID *string `json:"hostReservationID,omitempty"`
 	// Ports is the fully resolved list of ports to create for the server.
 	Ports []v1beta2.ResolvedPortSpecApplyConfiguration `json:"ports,omitempty"`
 }
@@ -64,6 +66,14 @@ func (b *ResolvedServerSpecApplyConfiguration) WithImageID(value string) *Resolv
 // If called multiple times, the FlavorID field is set to the value of the last call.
 func (b *ResolvedServerSpecApplyConfiguration) WithFlavorID(value string) *ResolvedServerSpecApplyConfiguration {
 	b.FlavorID = &value
+	return b
+}
+
+// WithHostReservationID sets the HostReservationID field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the HostReservationID field is set to the value of the last call.
+func (b *ResolvedServerSpecApplyConfiguration) WithHostReservationID(value string) *ResolvedServerSpecApplyConfiguration {
+	b.HostReservationID = &value
 	return b
 }
 

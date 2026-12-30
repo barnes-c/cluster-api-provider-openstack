@@ -1,0 +1,82 @@
+---
+# Creates single servers in a DevStack with Blazar. Only meant for forks, where Prow is not available.
+name: Fork e2e
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  blazar:
+    name: servers with and without a Blazar lease
+    if: github.repository != 'kubernetes-sigs/cluster-api-provider-openstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      OPENSTACK_BRANCH: stable/2026.1
+      ORC_VERSION: v3.0.0-pre2
+      CAPO_IMAGE: gcr.io/k8s-staging-capi-openstack/capi-openstack-controller:dev
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Deploy DevStack
+      uses: gophercloud/devstack-action@fc61cc16ba19c4224a70b0b4d7e3e4907fac51e7 # v0.20
+      with:
+        enable_workaround_docker_io: 'false'
+        branch: ${{ env.OPENSTACK_BRANCH }}
+        enabled_services: "openstack-cli-server,neutron-trunk"
+        # BlazarFilter enforces host reservations. The two Aggregate filters enforce instance reservations.
+        conf_overrides: |
+          enable_plugin neutron https://github.com/openstack/neutron ${{ env.OPENSTACK_BRANCH }}
+          enable_plugin blazar https://github.com/openstack/blazar ${{ env.OPENSTACK_BRANCH }}
+
+          [[post-config|/etc/nova/nova.conf]]
+          [filter_scheduler]
+          enabled_filters = ComputeFilter,ComputeCapabilitiesFilter,ImagePropertiesFilter,ServerGroupAntiAffinityFilter,ServerGroupAffinityFilter,AggregateInstanceExtraSpecsFilter,AggregateMultiTenancyIsolation,BlazarFilter
+
+    - name: Create a kind cluster
+      uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+      with:
+        cluster_name: capo
+
+    - name: Build the CAPO image
+      run: |
+        make docker-build CONTROLLER_IMG_TAG="$CAPO_IMAGE"
+        kind load docker-image "$CAPO_IMAGE" --name capo
+
+    - name: Install Cluster API, ORC and CAPO
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        EXP_CAPO_BLAZAR_LEASE: 'true'
+      run: |
+        capi_version=$(sed -nE 's|^\tsigs.k8s.io/cluster-api (v[^ ]+)$|\1|p' go.mod)
+        curl -sSfLo clusterctl "https://github.com/kubernetes-sigs/cluster-api/releases/download/${capi_version}/clusterctl-linux-amd64"
+        chmod +x clusterctl
+        ./clusterctl init --core "cluster-api:${capi_version}" --bootstrap - --control-plane - --wait-providers
+
+        kubectl apply --server-side -f "https://github.com/k-orc/openstack-resource-controller/releases/download/${ORC_VERSION}/install.yaml"
+        # --v=5 logs every OpenStack request
+        kubectl kustomize config/default | sed -e 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' -e 's/--v=2/--v=5/' > capo.yaml
+        ./clusterctl generate yaml --from capo.yaml | kubectl apply --server-side -f -
+
+        kubectl wait deployment --all -n orc-system --for=condition=Available --timeout=5m
+        kubectl wait deployment --all -n capo-system --for=condition=Available --timeout=5m
+
+    - name: Run the tests
+      run: |
+        export PATH=/opt/stack/data/venv/bin:$PATH
+        .github/fork-e2e/run.sh
+
+    - name: Show diagnostics
+      if: failure()
+      run: .github/fork-e2e/diagnostics.sh

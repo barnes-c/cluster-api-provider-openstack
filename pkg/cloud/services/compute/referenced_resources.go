@@ -112,8 +112,12 @@ func ResolveServerSpec(ctx context.Context, scope *scope.WithLogger, k8sClient c
 		},
 	}
 
+	flavorDependency := "Flavor"
+	if spec.LeaseRef != nil {
+		flavorDependency = "Lease"
+	}
 	flavorID := setterFn{
-		name: "Flavor",
+		name: flavorDependency,
 		fn: func() (bool, bool, error) {
 			if resolved.FlavorID != "" {
 				return true, false, nil
@@ -134,6 +138,11 @@ func ResolveServerSpec(ctx context.Context, scope *scope.WithLogger, k8sClient c
 			flavorID, err := computeService.GetFlavorID(flavorParam)
 			if err != nil {
 				return false, false, err
+			}
+
+			if spec.LeaseRef != nil {
+				done, err := computeService.resolveReservation(ctx, k8sClient, openStackServer, flavorID)
+				return done, done, err
 			}
 
 			resolved.FlavorID = flavorID
