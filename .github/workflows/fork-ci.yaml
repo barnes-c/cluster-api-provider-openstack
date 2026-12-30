@@ -1,0 +1,49 @@
+---
+# Runs the checks that Prow runs upstream. Only meant for forks, where Prow is not available.
+name: Fork CI
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  make:
+    name: make ${{ matrix.target }}
+    if: github.repository != 'kubernetes-sigs/cluster-api-provider-openstack'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+        - test
+        - lint
+        - verify-boilerplate
+        - verify-modules
+        - verify-gen
+        - compile-e2e
+        - docker-build
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Calculate go version
+      id: vars
+      run: echo "go_version=$(make go-version)" >> "$GITHUB_OUTPUT"
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ steps.vars.outputs.go_version }}
+        cache: false
+    - name: Run make target
+      env:
+        TARGET: ${{ matrix.target }}
+      run: make "$TARGET"
