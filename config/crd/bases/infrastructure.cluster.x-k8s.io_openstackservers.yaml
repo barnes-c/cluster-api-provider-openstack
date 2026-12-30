@@ -308,6 +308,18 @@ spec:
                     - name
                     type: object
                 type: object
+              leaseRef:
+                description: |-
+                  LeaseRef is a reference to an ORC Lease in the same namespace. The server is created once the
+                  Lease has started, in the reservation of the Lease which matches the server's flavor.
+                properties:
+                  name:
+                    description: name is the name of the referenced resource
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
               ports:
                 description: Ports to be attached to the server instance.
                 items:
@@ -1160,6 +1172,10 @@ spec:
                 properties:
                   flavorID:
                     description: FlavorID is the ID of the flavor to use.
+                    type: string
+                  hostReservationID:
+                    description: HostReservationID is the ID of the Blazar host reservation
+                      to create the server in.
                     type: string
                   imageID:
                     description: ImageID is the ID of the image to use for the server

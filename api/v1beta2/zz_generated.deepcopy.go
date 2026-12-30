@@ -1240,6 +1240,11 @@ func (in *OpenStackMachineSpec) DeepCopyInto(out *OpenStackMachineSpec) {
 		*out = new(ServerGroupParam)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.LeaseRef != nil {
+		in, out := &in.LeaseRef, &out.LeaseRef
+		*out = new(ResourceReference)
+		**out = **in
+	}
 	if in.IdentityRef != nil {
 		in, out := &in.IdentityRef, &out.IdentityRef
 		*out = new(OpenStackIdentityReference)

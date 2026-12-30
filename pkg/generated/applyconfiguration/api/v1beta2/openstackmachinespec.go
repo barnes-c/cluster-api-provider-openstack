@@ -58,6 +58,9 @@ type OpenStackMachineSpecApplyConfiguration struct {
 	AdditionalBlockDevices []AdditionalBlockDeviceApplyConfiguration `json:"additionalBlockDevices,omitempty"`
 	// serverGroup is the server group to assign the machine to.
 	ServerGroup *ServerGroupParamApplyConfiguration `json:"serverGroup,omitempty"`
+	// leaseRef is a reference to an ORC Lease in the same namespace. The machine is created once the
+	// Lease has started, in the reservation of the Lease which matches the machine's flavor.
+	LeaseRef *ResourceReferenceApplyConfiguration `json:"leaseRef,omitempty"`
 	// identityRef is a reference to a secret holding OpenStack credentials
 	// to be used when reconciling this machine. If not specified, the
 	// credentials specified in the cluster will be used.
@@ -201,6 +204,14 @@ func (b *OpenStackMachineSpecApplyConfiguration) WithAdditionalBlockDevices(valu
 // If called multiple times, the ServerGroup field is set to the value of the last call.
 func (b *OpenStackMachineSpecApplyConfiguration) WithServerGroup(value *ServerGroupParamApplyConfiguration) *OpenStackMachineSpecApplyConfiguration {
 	b.ServerGroup = value
+	return b
+}
+
+// WithLeaseRef sets the LeaseRef field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the LeaseRef field is set to the value of the last call.
+func (b *OpenStackMachineSpecApplyConfiguration) WithLeaseRef(value *ResourceReferenceApplyConfiguration) *OpenStackMachineSpecApplyConfiguration {
+	b.LeaseRef = value
 	return b
 }
 

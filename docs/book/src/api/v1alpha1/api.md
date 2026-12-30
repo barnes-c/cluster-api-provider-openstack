@@ -317,6 +317,21 @@ sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.ServerGroupParam
 </tr>
 <tr>
 <td>
+<code>leaseRef</code><br/>
+<em>
+<a href="https://cluster-api-openstack.sigs.k8s.io/api/v1beta2/api#infrastructure.cluster.x-k8s.io/v1beta2.ResourceReference">
+sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.ResourceReference
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>LeaseRef is a reference to an ORC Lease in the same namespace. The server is created once the
+Lease has started, in the reservation of the Lease which matches the server&rsquo;s flavor.</p>
+</td>
+</tr>
+<tr>
+<td>
 <code>serverMetadata</code><br/>
 <em>
 <a href="https://cluster-api-openstack.sigs.k8s.io/api/v1beta2/api#infrastructure.cluster.x-k8s.io/v1beta2.ServerMetadata">
@@ -955,6 +970,21 @@ sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.ServerGroupParam
 </tr>
 <tr>
 <td>
+<code>leaseRef</code><br/>
+<em>
+<a href="https://cluster-api-openstack.sigs.k8s.io/api/v1beta2/api#infrastructure.cluster.x-k8s.io/v1beta2.ResourceReference">
+sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.ResourceReference
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>LeaseRef is a reference to an ORC Lease in the same namespace. The server is created once the
+Lease has started, in the reservation of the Lease which matches the server&rsquo;s flavor.</p>
+</td>
+</tr>
+<tr>
+<td>
 <code>serverMetadata</code><br/>
 <em>
 <a href="https://cluster-api-openstack.sigs.k8s.io/api/v1beta2/api#infrastructure.cluster.x-k8s.io/v1beta2.ServerMetadata">
@@ -1210,6 +1240,18 @@ string
 <td>
 <em>(Optional)</em>
 <p>FlavorID is the ID of the flavor to use.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>hostReservationID</code><br/>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>HostReservationID is the ID of the Blazar host reservation to create the server in.</p>
 </td>
 </tr>
 <tr>

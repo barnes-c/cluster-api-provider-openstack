@@ -373,6 +373,11 @@ func (in *OpenStackServerSpec) DeepCopyInto(out *OpenStackServerSpec) {
 		*out = new(v1beta2.ServerGroupParam)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.LeaseRef != nil {
+		in, out := &in.LeaseRef, &out.LeaseRef
+		*out = new(v1beta2.ResourceReference)
+		**out = **in
+	}
 	if in.ServerMetadata != nil {
 		in, out := &in.ServerMetadata, &out.ServerMetadata
 		*out = make([]v1beta2.ServerMetadata, len(*in))

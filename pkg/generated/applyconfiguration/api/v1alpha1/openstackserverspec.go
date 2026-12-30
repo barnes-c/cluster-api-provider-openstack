@@ -55,6 +55,9 @@ type OpenStackServerSpecApplyConfiguration struct {
 	SecurityGroups []v1beta2.SecurityGroupParamApplyConfiguration `json:"securityGroups,omitempty"`
 	// ServerGroup is the server group to which the server instance belongs.
 	ServerGroup *v1beta2.ServerGroupParamApplyConfiguration `json:"serverGroup,omitempty"`
+	// LeaseRef is a reference to an ORC Lease in the same namespace. The server is created once the
+	// Lease has started, in the reservation of the Lease which matches the server's flavor.
+	LeaseRef *v1beta2.ResourceReferenceApplyConfiguration `json:"leaseRef,omitempty"`
 	// ServerMetadata is a map of key value pairs to add to the server instance.
 	ServerMetadata []v1beta2.ServerMetadataApplyConfiguration `json:"serverMetadata,omitempty"`
 	// Tags which will be added to the machine and all dependent resources
@@ -195,6 +198,14 @@ func (b *OpenStackServerSpecApplyConfiguration) WithSecurityGroups(values ...*v1
 // If called multiple times, the ServerGroup field is set to the value of the last call.
 func (b *OpenStackServerSpecApplyConfiguration) WithServerGroup(value *v1beta2.ServerGroupParamApplyConfiguration) *OpenStackServerSpecApplyConfiguration {
 	b.ServerGroup = value
+	return b
+}
+
+// WithLeaseRef sets the LeaseRef field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the LeaseRef field is set to the value of the last call.
+func (b *OpenStackServerSpecApplyConfiguration) WithLeaseRef(value *v1beta2.ResourceReferenceApplyConfiguration) *OpenStackServerSpecApplyConfiguration {
+	b.LeaseRef = value
 	return b
 }
 

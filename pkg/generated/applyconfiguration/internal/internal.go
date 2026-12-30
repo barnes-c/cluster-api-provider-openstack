@@ -352,6 +352,9 @@ var schemaYAML = typed.YAMLObject(`types:
       type:
         namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.ImageParam
       default: {}
+    - name: leaseRef
+      type:
+        namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.ResourceReference
     - name: ports
       type:
         list:
@@ -437,6 +440,9 @@ var schemaYAML = typed.YAMLObject(`types:
   map:
     fields:
     - name: flavorID
+      type:
+        scalar: string
+    - name: hostReservationID
       type:
         scalar: string
     - name: imageID
@@ -2499,6 +2505,9 @@ var schemaYAML = typed.YAMLObject(`types:
       type:
         namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.ImageParam
       default: {}
+    - name: leaseRef
+      type:
+        namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.ResourceReference
     - name: ports
       type:
         list:
