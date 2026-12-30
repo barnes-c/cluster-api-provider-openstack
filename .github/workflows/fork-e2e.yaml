@@ -57,6 +57,7 @@ jobs:
     - name: Install Cluster API, ORC and CAPO
       env:
         GITHUB_TOKEN: ${{ github.token }}
+        EXP_CAPO_BLAZAR_LEASE: 'true'
       run: |
         capi_version=$(sed -nE 's|^\tsigs.k8s.io/cluster-api (v[^ ]+)$|\1|p' go.mod)
         curl -sSfLo clusterctl "https://github.com/kubernetes-sigs/cluster-api/releases/download/${capi_version}/clusterctl-linux-amd64"
