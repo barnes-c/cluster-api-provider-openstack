@@ -454,6 +454,20 @@ func TestService_ReconcileInstance(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name: "Host reservation",
+			getInstanceSpec: func() *InstanceSpec {
+				s := getDefaultInstanceSpec()
+				s.HostReservationID = "test-reservation"
+				return s
+			},
+			expect: func(g Gomega, r *recorders, factory *scope.MockScopeFactory) {
+				schedulerHintOpts := getDefaultSchedulerHintOpts()
+				schedulerHintOpts.AdditionalProperties = map[string]any{"reservation": "test-reservation"}
+				expectCreateServer(g, r.compute, withSSHKey(getDefaultServerCreateOpts()), schedulerHintOpts, factory.ComputeClient, false)
+			},
+			wantErr: false,
+		},
+		{
 			name: "Boot from volume success",
 			getInstanceSpec: func() *InstanceSpec {
 				s := getDefaultInstanceSpec()

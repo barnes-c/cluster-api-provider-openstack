@@ -41,6 +41,7 @@ type InstanceSpec struct {
 	RootVolume                    *infrav1.RootVolume
 	AdditionalBlockDevices        []infrav1.AdditionalBlockDevice
 	ServerGroupID                 string
+	HostReservationID             string
 	Trunk                         bool
 	Tags                          []string
 	SchedulerAdditionalProperties []infrav1.SchedulerHintAdditionalProperty

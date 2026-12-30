@@ -68,6 +68,7 @@ type OpenStackMachineReconciler struct {
 const (
 	waitForClusterInfrastructureReadyDuration = 15 * time.Second
 	waitForInstanceBecomeActiveToReconcile    = 60 * time.Second
+	waitForLeaseEndToReconcile                = 30 * time.Second
 	waitForBuildingInstanceToReconcile        = 10 * time.Second
 	waitingForInstanceCreatedMessage          = "Waiting for instance to be created"
 )
@@ -573,16 +574,21 @@ func (r *OpenStackMachineReconciler) reconcileMachineState(scope *scope.WithLogg
 	case infrav1.InstanceStateDeleted:
 		// we should avoid further actions for DELETED VM
 		scope.Logger().Info("Machine instance state is DELETED, no actions")
+		reason, message := infrav1.InstanceDeletedReason, "Instance has been deleted"
+		if condition := meta.FindStatusCondition(openStackServer.Status.Conditions, infrav1.InstanceReadyCondition); condition != nil && condition.Reason == infrav1.LeaseEndedReason {
+			reason, message = condition.Reason, condition.Message
+		}
 		conditions.Set(openStackMachine, metav1.Condition{
-			Type:   infrav1.InstanceReadyCondition,
-			Status: metav1.ConditionFalse,
-			Reason: infrav1.InstanceDeletedReason,
+			Type:    infrav1.InstanceReadyCondition,
+			Status:  metav1.ConditionFalse,
+			Reason:  reason,
+			Message: message,
 		})
 		conditions.Set(openStackMachine, metav1.Condition{
 			Type:    clusterv1.ReadyCondition,
 			Status:  metav1.ConditionFalse,
-			Reason:  infrav1.InstanceDeletedReason,
-			Message: "Instance has been deleted",
+			Reason:  reason,
+			Message: message,
 		})
 		return &ctrl.Result{}
 	case infrav1.InstanceStateBuild, infrav1.InstanceStateUndefined:
@@ -670,6 +676,7 @@ func openStackMachineSpecToOpenStackServerSpecWithSubnetSelection(openStackMachi
 		ServerMetadata:                    openStackMachineSpec.ServerMetadata,
 		SSHKeyName:                        openStackMachineSpec.SSHKeyName,
 		ServerGroup:                       openStackMachineSpec.ServerGroup,
+		LeaseRef:                          openStackMachineSpec.LeaseRef,
 		SchedulerHintAdditionalProperties: openStackMachineSpec.SchedulerHintAdditionalProperties,
 	}
 

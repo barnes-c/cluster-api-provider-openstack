@@ -106,6 +106,10 @@ func (s *Service) createInstanceImpl(eventObject runtime.Object, instanceSpec *I
 		}
 	}
 
+	if instanceSpec.HostReservationID != "" {
+		schedulerAdditionalProperties["reservation"] = instanceSpec.HostReservationID
+	}
+
 	compute := s.getComputeClient()
 	if requiresTagging(instanceSpec) {
 		s.scope.Logger().V(4).Info("Tagging support is required for creating this Openstack instance")

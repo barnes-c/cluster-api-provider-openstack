@@ -92,6 +92,11 @@ type OpenStackServerSpec struct {
 	// +optional
 	ServerGroup *infrav1.ServerGroupParam `json:"serverGroup,omitempty"`
 
+	// LeaseRef is a reference to an ORC Lease in the same namespace. The server is created once the
+	// Lease has started, in the reservation of the Lease which matches the server's flavor.
+	// +optional
+	LeaseRef *infrav1.ResourceReference `json:"leaseRef,omitempty"`
+
 	// ServerMetadata is a map of key value pairs to add to the server instance.
 	// +listType=map
 	// +listMapKey=key

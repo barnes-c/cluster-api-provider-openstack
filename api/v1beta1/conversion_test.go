@@ -1907,3 +1907,59 @@ func TestConvertToDoesNotStashStatus(t *testing.T) {
 		g.Expect(data).NotTo(HaveKey("status"))
 	}
 }
+
+func TestLeaseRefSurvivesV1beta1RoundTrip(t *testing.T) {
+	machineSpec := infrav1.OpenStackMachineSpec{
+		Flavor:   infrav1.FlavorParam{ID: ptr.To("flavor-id")},
+		LeaseRef: &infrav1.ResourceReference{Name: "test-lease"},
+	}
+	bastion := &infrav1.Bastion{Spec: machineSpec.DeepCopy()}
+
+	t.Run("OpenStackMachine", func(t *testing.T) {
+		g := NewWithT(t)
+		spoke, hub := &OpenStackMachine{}, &infrav1.OpenStackMachine{}
+		g.Expect(spoke.ConvertFrom(&infrav1.OpenStackMachine{Spec: machineSpec})).To(Succeed())
+		g.Expect(spoke.ConvertTo(hub)).To(Succeed())
+		g.Expect(hub.Spec).To(Equal(machineSpec))
+	})
+	t.Run("OpenStackMachineTemplate", func(t *testing.T) {
+		g := NewWithT(t)
+		src := &infrav1.OpenStackMachineTemplate{}
+		src.Spec.Template.Spec = machineSpec
+		spoke, hub := &OpenStackMachineTemplate{}, &infrav1.OpenStackMachineTemplate{}
+		g.Expect(spoke.ConvertFrom(src)).To(Succeed())
+		g.Expect(spoke.ConvertTo(hub)).To(Succeed())
+		g.Expect(hub.Spec.Template.Spec).To(Equal(machineSpec))
+	})
+	t.Run("OpenStackCluster", func(t *testing.T) {
+		g := NewWithT(t)
+		spoke, hub := &OpenStackCluster{}, &infrav1.OpenStackCluster{}
+		g.Expect(spoke.ConvertFrom(&infrav1.OpenStackCluster{Spec: infrav1.OpenStackClusterSpec{Bastion: bastion}})).To(Succeed())
+		g.Expect(spoke.ConvertTo(hub)).To(Succeed())
+		g.Expect(hub.Spec.Bastion.Spec.LeaseRef).To(Equal(machineSpec.LeaseRef))
+	})
+	t.Run("OpenStackClusterTemplate", func(t *testing.T) {
+		g := NewWithT(t)
+		src := &infrav1.OpenStackClusterTemplate{}
+		src.Spec.Template.Spec.Bastion = bastion
+		spoke, hub := &OpenStackClusterTemplate{}, &infrav1.OpenStackClusterTemplate{}
+		g.Expect(spoke.ConvertFrom(src)).To(Succeed())
+		g.Expect(spoke.ConvertTo(hub)).To(Succeed())
+		g.Expect(hub.Spec.Template.Spec.Bastion.Spec.LeaseRef).To(Equal(machineSpec.LeaseRef))
+	})
+}
+
+// TestOpenStackMachineConvertToIgnoresOldConversionData verifies that data of
+// an API version with a different flavor type does not break the conversion.
+func TestOpenStackMachineConvertToIgnoresOldConversionData(t *testing.T) {
+	g := NewWithT(t)
+	spoke := &OpenStackMachine{
+		ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			utilconversion.DataAnnotation: `{"spec":{"flavor":"m1.small"}}`,
+		}},
+		Spec: OpenStackMachineSpec{Flavor: ptr.To("m1.small")},
+	}
+	hub := &infrav1.OpenStackMachine{}
+	g.Expect(spoke.ConvertTo(hub)).To(Succeed())
+	g.Expect(hub.Spec.LeaseRef).To(BeNil())
+}

@@ -42,6 +42,12 @@ const (
 	//
 	// alpha: v0.14
 	AutoScaleFromZero featuregate.Feature = "AutoScaleFromZero"
+
+	// BlazarLease is a feature gate that enables leaseRef, which creates machines in the reservations of an
+	// ORC Lease. It requires ORC v3.
+	//
+	// alpha: v0.16
+	BlazarLease featuregate.Feature = "BlazarLease"
 )
 
 func init() {
@@ -54,4 +60,5 @@ var defaultCAPOFeatureGates = map[featuregate.Feature]featuregate.FeatureSpec{
 	// Every feature should be initiated here:
 	PriorityQueue:     {Default: true, PreRelease: featuregate.Beta},
 	AutoScaleFromZero: {Default: false, PreRelease: featuregate.Alpha},
+	BlazarLease:       {Default: false, PreRelease: featuregate.Alpha},
 }

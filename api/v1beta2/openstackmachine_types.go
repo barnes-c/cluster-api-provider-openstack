@@ -157,6 +157,11 @@ type OpenStackMachineSpec struct {
 	// +optional
 	ServerGroup *ServerGroupParam `json:"serverGroup,omitempty"`
 
+	// leaseRef is a reference to an ORC Lease in the same namespace. The machine is created once the
+	// Lease has started, in the reservation of the Lease which matches the machine's flavor.
+	// +optional
+	LeaseRef *ResourceReference `json:"leaseRef,omitempty"`
+
 	// identityRef is a reference to a secret holding OpenStack credentials
 	// to be used when reconciling this machine. If not specified, the
 	// credentials specified in the cluster will be used.

@@ -499,6 +499,20 @@ var _ = Describe("OpenStackMachine API validations", func() {
 		})
 	})
 
+	Context("leaseRef", func() {
+		It("should allow a reference to a Lease", func() {
+			machine := defaultMachine()
+			machine.Spec.LeaseRef = &infrav1.ResourceReference{Name: "test-lease"}
+			Expect(k8sClient.Create(ctx, machine)).To(Succeed(), "Creating a machine with a leaseRef should succeed")
+		})
+
+		It("should not allow an empty name", func() {
+			machine := defaultMachine()
+			machine.Spec.LeaseRef = &infrav1.ResourceReference{}
+			Expect(k8sClient.Create(ctx, machine)).NotTo(Succeed(), "Creating a machine with an empty leaseRef should fail")
+		})
+	})
+
 	Context("schedulerHints", func() {
 		It("should allow empty schedulerHints", func() {
 			machine := defaultMachine()
